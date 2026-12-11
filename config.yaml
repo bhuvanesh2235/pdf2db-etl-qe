@@ -31,6 +31,14 @@ database:
   path: data/output/etl.db
   table_name: invoices
 
+export:
+  mode: structured
+  valid_xlsx: data/output/valid_data.xlsx
+  raw_xlsx: data/output/raw_converted.xlsx
+  valid_sheet_name: Valid_Data
+  summary_sheet_name: Summary
+  max_column_width: 50
+
 validation:
   key_field: invoice_number
   mandatory_fields:

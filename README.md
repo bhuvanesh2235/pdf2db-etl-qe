@@ -1,6 +1,6 @@
 # PDF ETL & Validation Pipeline
 
-An automated **PDF-to-Database pipeline with built-in quality testing**. It takes unstructured invoice PDFs (from a local folder or downloaded from web URLs), extracts key fields and line items, cleans and validates the data, loads valid records into SQLite without duplicates, and runs automated `pytest` + Playwright checks to verify data accuracy—producing an HTML test report at the end.
+An automated **PDF-to-Database & Excel pipeline with built-in quality testing**. It takes unstructured invoice PDFs (from a local folder or downloaded from web URLs), extracts key fields and line items, cleans and validates the data, loads valid records into SQLite without duplicates, exports formatted Excel workbooks, and runs automated `pytest` + Playwright checks—producing an HTML test report at the end.
 
 ## How It Works
 
@@ -18,28 +18,37 @@ An automated **PDF-to-Database pipeline with built-in quality testing**. It take
    - Upserts valid records into the `invoices` table in SQLite (`data/output/etl.db`) using `ON CONFLICT(invoice_number) DO UPDATE`.
    - **Idempotent**: re-running the pipeline updates existing invoices in place and never creates duplicate rows.
 
-4. **Automated ETL & UI Testing (`tests/test_etl.py`, `tests/conftest.py`)**
-   - Runs 9 `pytest` checks covering:
+4. **Export to XLSX (`src/export_xlsx.py`)**
+   - **`structured` mode** (default): Reads valid records from SQLite (never from `rejects.csv`) and writes `data/output/valid_data.xlsx` with:
+     - `Valid_Data` sheet — one row per valid record, Pydantic field order, real Excel dates, numeric currency fields, text IDs (preserving leading zeros), bold/frozen header, autofilter, and auto-fit column widths (capped at 50)
+     - `Summary` sheet — `total_extracted`, `valid`, `rejected`, `export_timestamp`, and `source_files`
+   - **`raw` mode**: Converts PDFs via `pdfplumber` into `data/output/raw_converted.xlsx` with one sheet per detected table (`p{page}_t{n}`) or `p{page}_text` fallback.
+   - **`both` mode**: Generates both `valid_data.xlsx` and `raw_converted.xlsx`.
+   - Sanitizes string cells starting with `=`, `+`, `-`, `@` to prevent Excel formula injection, keeps sheet names unique and `<=31` chars, and overwrites files idempotently on rerun.
+
+5. **Automated ETL, XLSX & UI Testing (`tests/test_etl.py`, `tests/test_export_xlsx.py`, `tests/conftest.py`)**
+   - Runs 18 `pytest` checks covering:
      - Row count reconciliation (`raw == valid + rejects`, `db == valid`)
      - Schema and data-type validation
-     - Mandatory/null-field checks
-     - Duplicate key check on `invoice_number`
+     - Mandatory/null-field checks and duplicate key checks on `invoice_number`
      - Field-level reconciliation between JSON output and SQLite
      - Business-rule math checks (`qty * unit_price`, line-item sum = `subtotal`, `subtotal + tax = total_amount`)
-     - Idempotency check (re-loading produces no duplicates)
-     - Reject-routing check for malformed invoices
+     - Idempotency checks (DB reload and XLSX rerun produce identical row counts)
+     - Reject-routing checks and exclusion of rejected records from `valid_data.xlsx`
+     - XLSX schema header order, Excel cell types/formatting, `Summary` counts, raw table sheet extraction, and formula/sheet-name sanitization
      - Playwright UI check verifying loaded SQLite records on `validation.ui_check_url`
    - Generates a self-contained HTML test report at `data/output/report.html`.
 
 ## Structure
 
-- `config.yaml` — source, extraction, output, database, and validation settings
-- `src/models.py` — Pydantic config and data schemas (`InvoiceRecord`, `LineItem`, `RejectRecord`)
+- `config.yaml` — source, extraction, output, database, export, and validation settings
+- `src/models.py` — Pydantic config and data schemas (`InvoiceRecord`, `LineItem`, `RejectRecord`, `ExportConfig`)
 - `src/extract.py` — Playwright downloader + `pdfplumber` extractor with `pytesseract` OCR fallback
 - `src/transform.py` — parsing, normalization, validation, and output/reject routing
 - `src/load.py` — idempotent SQLite upsert loader
+- `src/export_xlsx.py` — formatted XLSX exporter (`structured`, `raw`, `both`)
 - `src/pipeline.py` — end-to-end runner
-- `tests/conftest.py`, `tests/test_etl.py` — ETL validation tests, local SQLite UI test server, and HTML report configuration
+- `tests/conftest.py`, `tests/test_etl.py`, `tests/test_export_xlsx.py` — ETL, XLSX export, and Playwright UI validation tests
 
 ## Setup
 
@@ -50,13 +59,19 @@ python -m playwright install chromium
 
 ## Usage
 
-Run the ETL pipeline:
+Run the full ETL + structured XLSX export pipeline:
 
 ```bash
 python -m src.pipeline
 ```
 
-Run ETL validation tests and generate `data/output/report.html`:
+Run standalone XLSX export (`structured`, `raw`, or `both`):
+
+```bash
+python -m src.export_xlsx --mode both
+```
+
+Run all validation tests and generate `data/output/report.html`:
 
 ```bash
 python -m pytest -v

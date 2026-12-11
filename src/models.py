@@ -39,6 +39,15 @@ class DatabaseConfig(BaseModel):
     table_name: str = "invoices"
 
 
+class ExportConfig(BaseModel):
+    mode: str = "structured"
+    valid_xlsx: Path = Path("data/output/valid_data.xlsx")
+    raw_xlsx: Path = Path("data/output/raw_converted.xlsx")
+    valid_sheet_name: str = "Valid_Data"
+    summary_sheet_name: str = "Summary"
+    max_column_width: int = 50
+
+
 class ValidationConfig(BaseModel):
     key_field: str = "invoice_number"
     mandatory_fields: list[str] = Field(default_factory=list)
@@ -55,6 +64,7 @@ class AppConfig(BaseModel):
     extraction: ExtractionConfig
     output: OutputConfig
     database: DatabaseConfig
+    export: ExportConfig = Field(default_factory=ExportConfig)
     validation: ValidationConfig
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
 
@@ -72,6 +82,8 @@ def load_config(config_path: Path | str | None = None) -> AppConfig:
     cfg.output.rejects_csv = _resolve(base_dir, cfg.output.rejects_csv)
     cfg.output.report_html = _resolve(base_dir, cfg.output.report_html)
     cfg.database.path = _resolve(base_dir, cfg.database.path)
+    cfg.export.valid_xlsx = _resolve(base_dir, cfg.export.valid_xlsx)
+    cfg.export.raw_xlsx = _resolve(base_dir, cfg.export.raw_xlsx)
     return cfg
 
 
