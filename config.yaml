@@ -1,0 +1,47 @@
+source:
+  mode: url
+  input_dir: data/input
+  file_glob: "*.pdf"
+  urls:
+    - https://slicedinvoices.com/pdf/wordpress-pdf-invoice-plugin-sample.pdf
+  download_timeout_ms: 30000
+
+extraction:
+  document_type: invoice
+  fields:
+    - invoice_number
+    - invoice_date
+    - vendor_name
+    - currency
+    - subtotal
+    - tax
+    - total_amount
+    - line_items
+  ocr_min_text_length: 20
+  ocr_dpi: 200
+
+output:
+  dir: data/output
+  structured_json: data/output/structured.json
+  structured_csv: data/output/structured.csv
+  rejects_csv: data/output/rejects.csv
+  report_html: data/output/report.html
+
+database:
+  path: data/output/etl.db
+  table_name: invoices
+
+validation:
+  key_field: invoice_number
+  mandatory_fields:
+    - invoice_number
+    - invoice_date
+    - vendor_name
+    - subtotal
+    - tax
+    - total_amount
+  amount_tolerance: 0.01
+  ui_check_url: "http://127.0.0.1:8765/"
+
+logging:
+  level: INFO
