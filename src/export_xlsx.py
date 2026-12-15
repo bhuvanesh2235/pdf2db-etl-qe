@@ -43,7 +43,7 @@ def unique_sheet_name(wb: Workbook, raw_name: str) -> str:
         idx += 1
 
 
-def _format_worksheet(ws: Worksheet, max_width: int) -> None:
+def format_worksheet(ws: Worksheet, max_width: int) -> None:
     if ws.max_row >= 1:
         for cell in ws[1]:
             cell.font = Font(bold=True)
@@ -54,6 +54,9 @@ def _format_worksheet(ws: Worksheet, max_width: int) -> None:
         col_letter = col[0].column_letter
         longest = max((len(str(c.value or "")) for c in col), default=8)
         ws.column_dimensions[col_letter].width = min(max(longest + 2, 10), max_width)
+
+
+_format_worksheet = format_worksheet
 
 
 def _load_valid_records(config: AppConfig) -> list[InvoiceRecord]:

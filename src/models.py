@@ -48,6 +48,14 @@ class ExportConfig(BaseModel):
     max_column_width: int = 50
 
 
+class JsonIngestConfig(BaseModel):
+    input_glob: str = "*.json"
+    output_dir: Path = Path("data/output")
+    text_columns: list[str] = Field(default_factory=lambda: ["code", "id", "pin", "phone"])
+    flatten_separator: str = "."
+    max_column_width: int = 50
+
+
 class ValidationConfig(BaseModel):
     key_field: str = "invoice_number"
     mandatory_fields: list[str] = Field(default_factory=list)
@@ -65,6 +73,7 @@ class AppConfig(BaseModel):
     output: OutputConfig
     database: DatabaseConfig
     export: ExportConfig = Field(default_factory=ExportConfig)
+    json_ingest: JsonIngestConfig = Field(default_factory=JsonIngestConfig)
     validation: ValidationConfig
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
 
@@ -84,6 +93,7 @@ def load_config(config_path: Path | str | None = None) -> AppConfig:
     cfg.database.path = _resolve(base_dir, cfg.database.path)
     cfg.export.valid_xlsx = _resolve(base_dir, cfg.export.valid_xlsx)
     cfg.export.raw_xlsx = _resolve(base_dir, cfg.export.raw_xlsx)
+    cfg.json_ingest.output_dir = _resolve(base_dir, cfg.json_ingest.output_dir)
     return cfg
 
 
