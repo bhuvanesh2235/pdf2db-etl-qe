@@ -13,19 +13,34 @@ from src.json_ingest import ingest_all_jsons
 from src.models import AppConfig
 
 
-@pytest.fixture(scope="module")
-def cpi_json_path(app_config: AppConfig) -> Path:
-    path = app_config.source.input_dir / "cpi_data_2024_01.json"
-    assert path.exists(), f"Missing sample JSON: {path}"
-    return path
-
-
-@pytest.fixture(scope="module")
-def cpi_xlsx_path(app_config: AppConfig, cpi_json_path: Path) -> Path:
-    outputs, rejects = ingest_all_jsons(app_config, file_name=cpi_json_path.name)
-    assert len(outputs) == 1
-    assert len(rejects) == 0
-    return outputs[0]
+_SAMPLE_CPI_PAYLOAD = {
+    "source": "https://api.mospi.gov.in/api/cpi/getCPIData",
+    "params": {"base_year": 2024, "year": 2024, "month_code": 1},
+    "year": 2024,
+    "month": 1,
+    "fetched_at": "2026-10-29T17:20:58Z",
+    "total_records": 3,
+    "data": [
+        {
+            "base_year": "2024", "series": "Back", "year": "2024", "month": "January",
+            "state": "All India", "sector": "Rural", "division": "CPI (General)",
+            "group": None, "class": None, "sub_class": None, "item": None,
+            "code": None, "index": "97.80", "inflation": "5.34", "imputation": None,
+        },
+        {
+            "base_year": "2024", "series": "Back", "year": "2024", "month": "January",
+            "state": "All India", "sector": "Urban", "division": "CPI (General)",
+            "group": None, "class": None, "sub_class": None, "item": None,
+            "code": None, "index": "97.60", "inflation": "4.92", "imputation": None,
+        },
+        {
+            "base_year": "2024", "series": "Back", "year": "2024", "month": "January",
+            "state": "All India", "sector": "Combined", "division": "CPI (General)",
+            "group": None, "class": None, "sub_class": None, "item": None,
+            "code": None, "index": "97.70", "inflation": "5.10", "imputation": None,
+        },
+    ],
+}
 
 
 def _isolated_cfg(base: AppConfig, tmp_path: Path) -> AppConfig:
@@ -35,6 +50,27 @@ def _isolated_cfg(base: AppConfig, tmp_path: Path) -> AppConfig:
     cfg.json_ingest.output_dir = tmp_path / "output"
     cfg.output.rejects_csv = tmp_path / "output" / "rejects.csv"
     return cfg
+
+
+@pytest.fixture(scope="module")
+def cpi_json_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    tmp_dir = tmp_path_factory.mktemp("cpi_input")
+    path = tmp_dir / "cpi_data_2024_01.json"
+    path.write_text(json.dumps(_SAMPLE_CPI_PAYLOAD, indent=2), encoding="utf-8")
+    return path
+
+
+@pytest.fixture(scope="module")
+def cpi_xlsx_path(app_config: AppConfig, cpi_json_path: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    out_dir = tmp_path_factory.mktemp("cpi_output")
+    cfg = app_config.model_copy(deep=True)
+    cfg.source.input_dir = cpi_json_path.parent
+    cfg.json_ingest.output_dir = out_dir
+    cfg.output.rejects_csv = out_dir / "rejects.csv"
+    outputs, rejects = ingest_all_jsons(cfg, file_name=cpi_json_path.name)
+    assert len(outputs) == 1
+    assert len(rejects) == 0
+    return outputs[0]
 
 
 def test_cpi_xlsx_exists_and_opens(cpi_xlsx_path: Path) -> None:

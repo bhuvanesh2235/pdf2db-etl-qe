@@ -19,17 +19,17 @@ logger = logging.getLogger(__name__)
 
 _DATE_FORMATS = ("%Y-%m-%d", "%Y/%m/%d", "%d-%m-%Y", "%m/%d/%Y", "%d/%m/%Y")
 _DATETIME_FORMATS = ("%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S")
-_LEADING_ZERO_RE = re.compile(r"0\d+")
+_LEADING_ZERO_RE = re.compile(r"0\d+(?:[.\-/]\d+)*")
 _NUMERIC_RE = re.compile(r"-?(?:0|[1-9]\d*)(?:\.\d+)?")
 
 
-def _flatten_dict(obj: dict[str, Any], sep: str = ".", prefix: str = "") -> dict[str, Any]:
+def flatten_dict(obj: dict[str, Any], sep: str = ".", prefix: str = "") -> dict[str, Any]:
     out: dict[str, Any] = {}
     for k, v in obj.items():
         key = f"{prefix}{sep}{k}" if prefix else str(k)
         if isinstance(v, dict):
             if v:
-                out.update(_flatten_dict(v, sep=sep, prefix=key))
+                out.update(flatten_dict(v, sep=sep, prefix=key))
             else:
                 out[key] = None
         elif isinstance(v, list):
@@ -39,7 +39,10 @@ def _flatten_dict(obj: dict[str, Any], sep: str = ".", prefix: str = "") -> dict
     return out
 
 
-def _is_text_column(col_name: str, values: list[Any], patterns: list[str]) -> bool:
+_flatten_dict = flatten_dict
+
+
+def is_text_column(col_name: str, values: list[Any], patterns: list[str]) -> bool:
     tokens = [t for t in re.split(r"[._\-\s]+", col_name.lower()) if t]
     for pat in patterns:
         p = pat.lower()
@@ -50,7 +53,10 @@ def _is_text_column(col_name: str, values: list[Any], patterns: list[str]) -> bo
     return any(isinstance(v, str) and _LEADING_ZERO_RE.fullmatch(v.strip()) for v in values)
 
 
-def _coerce_value(value: Any, force_text: bool = False) -> tuple[Any, str | None]:
+_is_text_column = is_text_column
+
+
+def coerce_value(value: Any, force_text: bool = False) -> tuple[Any, str | None]:
     if value is None or (isinstance(value, float) and math.isnan(value)):
         return None, None
     try:
@@ -96,7 +102,10 @@ def _coerce_value(value: Any, force_text: bool = False) -> tuple[Any, str | None
     return sanitize_cell_value(str(value)), None
 
 
-def _record_rejects(rejects: list[RejectRecord], processed_files: set[str], rejects_path: Path) -> None:
+_coerce_value = coerce_value
+
+
+def record_rejects(rejects: list[RejectRecord], processed_files: set[str], rejects_path: Path) -> None:
     rejects_path.parent.mkdir(parents=True, exist_ok=True)
     columns = ["source_file", "invoice_number", "reason", "raw_excerpt"]
     existing: list[dict[str, Any]] = []
@@ -108,6 +117,9 @@ def _record_rejects(rejects: list[RejectRecord], processed_files: set[str], reje
         ]
     combined = existing + [r.model_dump() for r in rejects]
     pd.DataFrame(combined, columns=columns).to_csv(rejects_path, index=False)
+
+
+_record_rejects = record_rejects
 
 
 def ingest_json_file(json_path: Path, config: AppConfig) -> Path | None:

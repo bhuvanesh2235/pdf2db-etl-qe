@@ -32,13 +32,14 @@ def sanitize_cell_value(value: Any) -> Any:
 def unique_sheet_name(wb: Workbook, raw_name: str) -> str:
     cleaned = _INVALID_SHEET_CHARS.sub("", raw_name).strip() or "Sheet"
     base = cleaned[:31]
-    if base not in wb.sheetnames:
+    existing_lower = {name.lower() for name in wb.sheetnames}
+    if base.lower() not in existing_lower:
         return base
     idx = 2
     while True:
         suffix = f"_{idx}"
         candidate = f"{base[: 31 - len(suffix)]}{suffix}"
-        if candidate not in wb.sheetnames:
+        if candidate.lower() not in existing_lower:
             return candidate
         idx += 1
 

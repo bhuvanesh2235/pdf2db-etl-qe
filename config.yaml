@@ -50,6 +50,13 @@ json_ingest:
   flatten_separator: "."
   max_column_width: 50
 
+batch:
+  file_pattern: "*.json"
+  output_path: data/output/combined_data.xlsx
+  summary_sheet: true
+  summary_sheet_name: Summary
+  max_column_width: 50
+
 validation:
   key_field: invoice_number
   mandatory_fields:

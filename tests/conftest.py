@@ -33,6 +33,15 @@ def app_config() -> AppConfig:
 
 @pytest.fixture(scope="session")
 def etl_result(app_config: AppConfig) -> dict[str, Any]:
+    if app_config.database.path.exists():
+        with sqlite3.connect(app_config.database.path) as conn:
+            exists = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                (app_config.database.table_name,),
+            ).fetchone()
+            if exists:
+                conn.execute(f"DELETE FROM {app_config.database.table_name}")
+                conn.commit()
     cfg, raw, valid, rejects, loaded_count = run_pipeline()
     return {
         "config": cfg,

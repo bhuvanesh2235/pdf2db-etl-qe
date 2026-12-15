@@ -29,34 +29,44 @@ An automated **PDF/JSON-to-Database & Excel pipeline with built-in quality testi
 5. **JSON-to-XLSX Ingest (`src/json_ingest.py`)**
    - Processes any `*.json` file in `data/input/` (or a specific file via `--file`) containing a top-level `data` list of objects without hardcoded schema or metadata keys.
    - Dynamically computes columns as the ordered union of keys across all records, flattens nested dicts with `.` (`flatten_separator`), and serializes nested lists as JSON strings.
-   - Converts numeric strings to Excel numbers, date-like strings to Excel dates, `null`s to empty cells, and keeps `text_columns` (`code`, `id`, `pin`, `phone`) and leading-zero values as text.
+   - Converts numeric strings to Excel numbers, date-like strings to Excel dates, `null`s to empty cells, and keeps `text_columns` (`code`, `id`, `pin`, `phone`) and leading-zero values (`"01.1.1.1"`) as text.
    - Writes `data/output/{json_filename}.xlsx` with `Data`, `Metadata` (flattened top-level keys + `total_records` validation), and `Summary` (`source_file`, `rows`, `columns`, `total_records_validation`, `export_timestamp`, `nulls.<col>`) sheets.
    - Logs warnings on empty `data` lists or `total_records` mismatches without failing, and routes invalid JSON or missing/non-list `data` to `rejects.csv` while continuing the batch.
 
-6. **Automated ETL, XLSX & UI Testing (`tests/test_etl.py`, `tests/test_export_xlsx.py`, `tests/test_json_ingest.py`, `tests/conftest.py`)**
-   - Runs 26 `pytest` checks covering:
+6. **Batch Folder JSON-to-XLSX & Reconciliation (`src/batch_json_to_xlsx.py`, `tools/verify_batch.py`)**
+   - Discovers non-recursive `.json` files in any `--input <folder_path>` (case-insensitive extension, natural sort so `file2` precedes `file10`) and writes **one** workbook (`data/output/combined_data.xlsx` by default, or `--output <xlsx_path>`).
+   - Processes files one at a time via a single `ExcelWriter`, placing `Summary` (`file_name`, `sheet_name`, `status`, `rows_expected`, `rows_written`, `columns_expected`, `columns_written`, `total_records_in_file`, `count_match`, `reason`) as the first sheet followed by one formatted sheet per JSON file (`<=31` chars, invalid chars stripped, unique `_2`/`_3` suffixes on collisions such as `summary.json`).
+   - Preserves every record and the full ordered union of keys across all records (including all-null columns and late-record extra keys), flattens nested dicts, serializes nested lists as JSON, and stores non-dict `data` items under a `value` column with a warning.
+   - **Post-write reconciliation (`reconcile_workbook`)**: reopens the generated workbook and verifies `rows_written`, `columns_written`, and headers against source for every sheet; any mismatch marks `status="MISMATCH"` (`count_match="N"`) in `Summary`, logs an `ERROR`, and exits non-zero.
+   - **Independent verifier (`tools/verify_batch.py`)**: standalone CLI that validates workbook sheets, row counts, and headers against source JSONs (`ALL MATCH`).
+
+7. **Automated ETL, XLSX & UI Testing (`tests/test_etl.py`, `tests/test_export_xlsx.py`, `tests/test_json_ingest.py`, `tests/test_batch_json.py`, `tests/conftest.py`)**
+   - Runs 34 `pytest` checks covering:
      - Row count reconciliation (`raw == valid + rejects`, `db == valid`)
      - Schema, data-type, mandatory/null-field, and duplicate key checks on `invoice_number`
      - Field-level reconciliation between JSON output and SQLite
      - Business-rule math checks (`qty * unit_price`, line-item sum = `subtotal`, `subtotal + tax = total_amount`)
-     - Idempotency checks across DB reload, PDF XLSX export, and JSON-to-XLSX ingest
+     - Idempotency checks across DB reload, PDF XLSX export, single JSON ingest, and batch folder JSON export
      - Reject-routing checks and exclusion of rejected records from `valid_data.xlsx`
      - XLSX schema header order, Excel cell types/formatting, `Summary` counts, raw table sheet extraction, and formula/sheet-name sanitization
-     - Generic JSON-to-XLSX checks (dynamic union columns, nested dict flattening, leading-zero/text preservation, `Metadata`/`Summary` validation, `total_records` mismatch warning, batch continuation on corrupt JSON, empty `data` handling)
+     - Generic JSON-to-XLSX and batch folder checks (natural sheet ordering, dynamic union columns, late-record extra keys, all-null column preservation, nested dict/list & non-dict handling, cell-level value/type verification, `Metadata`/`Summary` validation, `total_records` mismatch warning, truncated-sheet `MISMATCH` detection, batch continuation on corrupt/empty JSONs, CLI invalid folder error exit, and `tools/verify_batch.py` verification)
      - Playwright UI check verifying loaded SQLite records on `validation.ui_check_url`
    - Generates a self-contained HTML test report at `data/output/report.html`.
 
 ## Structure
 
-- `config.yaml` — source, extraction, output, database, export, `json_ingest`, and validation settings
-- `src/models.py` — Pydantic config and data schemas (`InvoiceRecord`, `LineItem`, `RejectRecord`, `ExportConfig`, `JsonIngestConfig`)
+- `config.yaml` — source, extraction, output, database, export, `json_ingest`, `batch`, and validation settings
+- `src/models.py` — Pydantic config and data schemas (`InvoiceRecord`, `LineItem`, `RejectRecord`, `ExportConfig`, `JsonIngestConfig`, `BatchConfig`)
 - `src/extract.py` — Playwright downloader + `pdfplumber` extractor with `pytesseract` OCR fallback
 - `src/transform.py` — parsing, normalization, validation, and output/reject routing
 - `src/load.py` — idempotent SQLite upsert loader
-- `src/export_xlsx.py` — formatted XLSX exporter (`structured`, `raw`, `both`)
-- `src/json_ingest.py` — generic JSON-to-XLSX converter (`Data`, `Metadata`, `Summary`)
+- `src/export_xlsx.py` — formatted PDF XLSX exporter (`structured`, `raw`, `both`)
+- `src/json_ingest.py` — per-file JSON-to-XLSX converter (`Data`, `Metadata`, `Summary`)
+- `src/batch_json_to_xlsx.py` — folder-to-single-workbook batch JSON converter with post-write reconciliation
 - `src/pipeline.py` — end-to-end PDF ETL runner
-- `tests/conftest.py`, `tests/test_etl.py`, `tests/test_export_xlsx.py`, `tests/test_json_ingest.py` — ETL, XLSX export, JSON ingest, and Playwright UI validation tests
+- `tools/verify_batch.py` — independent CLI verifier for batch XLSX outputs
+- `tests/conftest.py`, `tests/test_etl.py`, `tests/test_export_xlsx.py`, `tests/test_json_ingest.py`, `tests/test_batch_json.py` — ETL, XLSX export, JSON ingest, batch JSON, and Playwright UI validation tests
+- `tests/fixtures/input_batch/` — 10 sample CPI JSON fixtures (`cpi_2024_01.json`–`cpi_2024_10.json`, 115 rows total) for batch testing
 
 ## Setup
 
@@ -79,11 +89,18 @@ Run standalone PDF XLSX export (`structured`, `raw`, or `both`):
 python -m src.export_xlsx --mode both
 ```
 
-Convert JSON files in `data/input/` (or one specific file) to XLSX:
+Convert JSON files in `data/input/` (or one specific file) to individual `.xlsx` files:
 
 ```bash
 python -m src.json_ingest
-python -m src.json_ingest --file cpi_data_2024_01.json
+python -m src.json_ingest --file cpi_2024_01.json
+```
+
+Combine all JSON files in a folder into one `.xlsx` workbook and verify it:
+
+```bash
+python -m src.batch_json_to_xlsx --input tests/fixtures/input_batch
+python tools/verify_batch.py --input tests/fixtures/input_batch --workbook data/output/combined_data.xlsx
 ```
 
 Run all validation tests and generate `data/output/report.html`:

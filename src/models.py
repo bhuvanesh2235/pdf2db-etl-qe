@@ -56,6 +56,14 @@ class JsonIngestConfig(BaseModel):
     max_column_width: int = 50
 
 
+class BatchConfig(BaseModel):
+    file_pattern: str = "*.json"
+    output_path: Path = Path("data/output/combined_data.xlsx")
+    summary_sheet: bool = True
+    summary_sheet_name: str = "Summary"
+    max_column_width: int = 50
+
+
 class ValidationConfig(BaseModel):
     key_field: str = "invoice_number"
     mandatory_fields: list[str] = Field(default_factory=list)
@@ -74,6 +82,7 @@ class AppConfig(BaseModel):
     database: DatabaseConfig
     export: ExportConfig = Field(default_factory=ExportConfig)
     json_ingest: JsonIngestConfig = Field(default_factory=JsonIngestConfig)
+    batch: BatchConfig = Field(default_factory=BatchConfig)
     validation: ValidationConfig
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
 
@@ -94,6 +103,7 @@ def load_config(config_path: Path | str | None = None) -> AppConfig:
     cfg.export.valid_xlsx = _resolve(base_dir, cfg.export.valid_xlsx)
     cfg.export.raw_xlsx = _resolve(base_dir, cfg.export.raw_xlsx)
     cfg.json_ingest.output_dir = _resolve(base_dir, cfg.json_ingest.output_dir)
+    cfg.batch.output_path = _resolve(base_dir, cfg.batch.output_path)
     return cfg
 
 
